@@ -13,6 +13,7 @@ import { I } from '../ui/icons.jsx';
 import { StateIcon, copy, cx, toast } from '../ui/kit.jsx';
 import { go } from '../lib/router.js';
 import {
+  publishMonitor,
   publishWorkflow,
   saveStudioDraft,
   setUi,
@@ -26,8 +27,29 @@ import { TRIGGER_NODE_ID, addStepAfter, buildGraph, deleteStepFromWorkflow } fro
 
 const NODE_TYPES = { studioNode: StudioNode };
 
+function resolveConnectionsForPublish(wf, connections) {
+  const resolved = cloneWorkflow(wf);
+  for (const step of Object.values(resolved.steps || {})) {
+    if (step.kind !== 'action' || !step.destination) continue;
+    const conn = connections.find(c => c.id === step.destination);
+    if (!conn) continue;
+    step.params = { ...(step.params || {}) };
+    if (step.action === 'notify.telegram' && conn.sealed) {
+      step.params.chat = conn.sealed;
+      if (conn.worker && (!resolved.worker || resolved.worker === 'any')) resolved.worker = conn.worker;
+    } else if (['notify.slack', 'notify.discord', 'notify.pagerduty'].includes(step.action) && conn.sealed) {
+      step.params.url = conn.sealed;
+      if (conn.worker && (!resolved.worker || resolved.worker === 'any')) resolved.worker = conn.worker;
+    } else if (['webhook.http', 'archive.cold'].includes(step.action)) {
+      if (conn.endpoint || conn.sealed) step.params.url = conn.endpoint || conn.sealed;
+    }
+    delete step.destination;
+  }
+  return resolved;
+}
+
 function CanvasInner({ workflowKey }) {
-  const { wallet, workflows, rules, receipts, studioDrafts, clock } = useStore();
+  const { wallet, workflows, rules, receipts, studioDrafts, connections, clock } = useStore();
   const rfRef = useRef(null);
 
   const initialWf = useMemo(() => {
@@ -158,29 +180,45 @@ function CanvasInner({ workflowKey }) {
   };
 
   const handlePublish = async () => {
-    try {
-      validateWorkflow(workflow);
-    } catch (e) {
-      toast(`Fix before publishing: ${e.message}`, { kind: 'err' });
-      return;
+    const resolvedWf = resolveConnectionsForPublish(workflow, connections);
+    const isMonitor = String(resolvedWf.trigger?.kind || '').startsWith('monitor.');
+    if (!isMonitor) {
+      try {
+        validateWorkflow(resolvedWf);
+      } catch (e) {
+        toast(`Fix before publishing: ${e.message}`, { kind: 'err' });
+        return;
+      }
     }
     if (!wallet) {
-      saveStudioDraft({ ...workflow, id: workflow.slug });
+      saveStudioDraft({ ...resolvedWf, id: resolvedWf.slug });
       toast('Saved locally. Connect a wallet to publish on Arkiv Rabdi.');
       setUi({ modal: { type: 'connect' } });
       return;
     }
     setPublishing(true);
     try {
-      const res = await publishWorkflow({
-        ...workflow,
-        slug: workflow.slug || `wf-${Date.now().toString(36)}`,
-        source: 'dashboard',
-      });
-      toast(`Published to Arkiv ${NETWORK_NAME}.`);
+      const slug = resolvedWf.slug || `wf-${Date.now().toString(36)}`;
+      const res = isMonitor
+        ? await publishMonitor({
+            slug,
+            name: resolvedWf.name || slug,
+            app: resolvedWf.app,
+            severity: resolvedWf.severity || 'warning',
+            paused: !!resolvedWf.paused,
+            shadow: !!resolvedWf.shadow,
+            worker: resolvedWf.worker || 'any',
+            watch: resolvedWf.trigger,
+          })
+        : await publishWorkflow({
+            ...resolvedWf,
+            slug,
+            source: 'dashboard',
+          });
+      toast(`Published ${isMonitor ? 'monitor' : 'workflow'} to Arkiv ${NETWORK_NAME}.`);
       if (res?.key) go(`workflows/${res.key}`);
     } catch (e) {
-      saveStudioDraft({ ...workflow, id: workflow.slug });
+      saveStudioDraft({ ...resolvedWf, id: resolvedWf.slug });
       toast(e?.message || 'Could not publish; saved as draft.', { kind: 'err' });
     } finally {
       setPublishing(false);

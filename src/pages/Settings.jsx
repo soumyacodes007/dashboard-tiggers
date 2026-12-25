@@ -3,14 +3,14 @@ import { useState } from 'react';
 import { NETWORKS, operatorMessage } from 'arkiv-triggers';
 import { I } from '../ui/icons.jsx';
 import { Addr, Blob, Code, Field, copy, cx, toast } from '../ui/kit.jsx';
-import { disconnect, getState, setPrefs, setUi, useStore } from '../lib/store.js';
+import { disconnect, fetchGasTankBalance, getState, setPrefs, setUi, useStore } from '../lib/store.js';
 import { href } from '../lib/router.js';
 import { EXPLORER, FAUCET, fmtNum, headNow, sameAddr } from '../lib/format.js';
 import { forgetSessionKey, walletError } from '../lib/wallet.js';
 import { glm } from '../shell/Shell.jsx';
 
 const NAV = [
-  ['Account', [['account', 'Wallet', 'wallet'], ['appearance', 'Appearance', 'sun']]],
+  ['Account', [['account', 'Wallet', 'wallet'], ['appearance', 'Appearance', 'sun'], ['cloud', 'Cloud & Gas Tank', 'database']]],
   ['Workers', [['workers', 'My workers', 'server']]],
   ['Arkiv', [['network', 'Network', 'globe']]],
 ];
@@ -273,13 +273,56 @@ function Network() {
   );
 }
 
+function CloudGasTank() {
+  const { prefs, wallet } = useStore();
+  const [url, setUrl] = useState(prefs.cloudApiUrl || '');
+  const [apiKey, setApiKey] = useState(prefs.cloudApiKey || '');
+  const [balance, setBalance] = useState(null);
+  const [status, setStatus] = useState('');
+
+  const save = async () => {
+    setPrefs({ cloudApiUrl: url.trim(), cloudApiKey: apiKey.trim() });
+    setStatus('Saved');
+    if (url.trim() && apiKey.trim() && wallet?.address) {
+      const b = await fetchGasTankBalance(wallet.address.toLowerCase()).catch(() => null);
+      setBalance(b);
+      if (b) setStatus('Connected');
+    }
+  };
+
+  return (
+    <div className="sblock" style={{ marginTop: 0 }}>
+      <Field label="Cloud Control-Plane API URL" hint="Optional. Connects live DLQ replay and Prepaid Gas Tank balance.">
+        <input className="input mono" placeholder="https://cloud.opentrigger.dev" value={url} onChange={e => setUrl(e.target.value)} />
+      </Field>
+      <Field label="API Bearer Key">
+        <input className="input mono" type="password" placeholder="ot_live_…" value={apiKey} onChange={e => setApiKey(e.target.value)} />
+      </Field>
+      <div className="row" style={{ gap: 8, marginTop: 8 }}>
+        <button type="button" className="btn btn-primary btn-sm" onClick={save}>
+          Save &amp; check balance
+        </button>
+        {status && <span className="faint" style={{ fontSize: 12 }}>{status}</span>}
+      </div>
+      {balance && (
+        <div className="sblock" style={{ marginTop: 14 }}>
+          {srow('Balance', 'Prepaid Gas Tank balance (wei)', <span className="mono">{balance.balanceWei}</span>)}
+          {srow('Reserved', 'In-flight transaction reserves (wei)', <span className="mono">{balance.reservedWei}</span>)}
+          {srow('Available', 'Spendable balance (wei)', <span className="mono">{balance.availableWei}</span>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Settings({ sec }) {
   const title = NAV.flatMap(g => g[1]).find(x => x[0] === sec) || NAV[0][1][0];
   const lead = {
-    account: 'The wallet that signs your rules.',
+    account: 'The wallet that signs your workflows.',
     appearance: 'How OpenTrigger looks on this device.',
+    cloud: 'Connect an OpenTrigger Cloud worker API for live DLQ replay and Prepaid Gas Tank billing.',
     workers: 'Run your own worker and use it from this dashboard.',
-    network: 'Where your rules live.',
+    network: 'Where your workflows live.',
   }[title[0]];
   return (
     <div className="set">
@@ -302,6 +345,7 @@ export function Settings({ sec }) {
           <p className="lead">{lead}</p>
           {title[0] === 'account' && <Account />}
           {title[0] === 'appearance' && <Appearance />}
+          {title[0] === 'cloud' && <CloudGasTank />}
           {title[0] === 'workers' && <MyWorkers />}
           {title[0] === 'network' && <Network />}
         </div>

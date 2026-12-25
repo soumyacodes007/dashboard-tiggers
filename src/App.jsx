@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Shell } from './shell/Shell.jsx';
 import { Palette } from './shell/Palette.jsx';
 import { ToastHost, Empty, toast } from './ui/kit.jsx';
@@ -11,10 +11,21 @@ import { Runs } from './pages/Runs.jsx';
 import { Workers } from './pages/Workers.jsx';
 import { Connections } from './pages/Connections.jsx';
 import { Settings } from './pages/Settings.jsx';
-import { StudioCanvas } from './studio/StudioCanvas.jsx';
 import { ConnectModal } from './modals/Connect.jsx';
 import { TelegramModal } from './modals/Telegram.jsx';
 import { DeleteModal } from './modals/Delete.jsx';
+
+const StudioCanvas = lazy(() =>
+  import('./studio/StudioCanvas.jsx').then(m => ({ default: m.StudioCanvas })),
+);
+
+function StudioFallback() {
+  return (
+    <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: 'var(--text-3)', fontSize: 13 }}>
+      Loading Studio Canvas…
+    </div>
+  );
+}
 
 function useTheme() {
   const prefs = useStore(s => s.prefs);
@@ -35,9 +46,17 @@ function Page() {
     case 'workflows':
       return <Workflows />;
     case 'studio-new':
-      return <StudioCanvas key={`new-${route.seq}`} workflowKey={null} />;
+      return (
+        <Suspense fallback={<StudioFallback />}>
+          <StudioCanvas key={`new-${route.seq}`} workflowKey={null} />
+        </Suspense>
+      );
     case 'studio':
-      return <StudioCanvas key={route.params.key} workflowKey={route.params.key} />;
+      return (
+        <Suspense fallback={<StudioFallback />}>
+          <StudioCanvas key={route.params.key} workflowKey={route.params.key} />
+        </Suspense>
+      );
     case 'runs':
       return <Runs />;
     case 'workers':

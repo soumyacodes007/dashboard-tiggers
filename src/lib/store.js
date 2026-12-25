@@ -200,14 +200,43 @@ export function dropStudioDraft(id) {
   set({ studioDrafts });
   write(STUDIO_DRAFTS_KEY, studioDrafts);
 }
-export function replayReceipt(receipt) {
+export async function replayReceipt(receipt) {
+  const apiUrl = state.prefs.cloudApiUrl || import.meta.env.VITE_CLOUD_API_URL;
+  const apiKey = state.prefs.cloudApiKey;
+  let status = 'queued';
+  if (apiUrl && apiKey) {
+    try {
+      const ts = Number(receipt.firedAtMs || Date.now());
+      const since = new Date(ts - 60_000).toISOString();
+      const until = new Date(ts + 60_000).toISOString();
+      const res = await fetch(`${apiUrl.replace(/\/$/, '')}/v1/dlq/replay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ since, until, workflowKey: receipt.rule }),
+      });
+      status = res.ok ? 'sent' : 'failed';
+    } catch {
+      status = 'failed';
+    }
+  }
   const next = {
     ...state.dlqReplays,
-    [receipt.key]: { at: Date.now(), status: 'queued', rule: receipt.rule },
+    [receipt.key]: { at: Date.now(), status, rule: receipt.rule },
   };
   set({ dlqReplays: next });
   write(DLQ_KEY, next);
   return next[receipt.key];
+}
+export async function fetchGasTankBalance(tenantId) {
+  const apiUrl = state.prefs.cloudApiUrl || import.meta.env.VITE_CLOUD_API_URL;
+  const apiKey = state.prefs.cloudApiKey;
+  if (!apiUrl || !apiKey || !tenantId) return null;
+  const res = await fetch(`${apiUrl.replace(/\/$/, '')}/v1/gas-tank/${encodeURIComponent(tenantId)}`, {
+    headers: { authorization: `Bearer ${apiKey}` },
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  return json.balance || null;
 }
 
 // ---- public data: clock and workers -------------------------------------------------------------
@@ -327,6 +356,13 @@ export async function publishRules(inputs) {
 export async function publishWorkflow(def) {
   const t = triggers();
   const res = await t.createWorkflow(def);
+  await loadMine();
+  void loadBalance();
+  return res;
+}
+export async function publishMonitor(def) {
+  const t = triggers();
+  const res = await t.createMonitor(def);
   await loadMine();
   void loadBalance();
   return res;
