@@ -15,7 +15,7 @@ export function Workers() {
       <div className="ph">
         <div>
           <h1>Workers</h1>
-          <p>Each worker writes a heartbeat on Arkiv that lives five minutes and is renewed every minute. If it lapses, the worker is offline and others take its rules.</p>
+          <p>Each worker writes a heartbeat on Arkiv Rabdi (with its <span className="mono">sealKeyVer</span>) every minute. If it lapses, peers take over via Rendezvous HRW.</p>
         </div>
         <div className="acts">
           <a className="btn btn-secondary" href={href('settings/workers')}>

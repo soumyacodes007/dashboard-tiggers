@@ -1,6 +1,8 @@
-# Arkiv Triggers dashboard
+# OpenTrigger dashboard
 
-The website for [Arkiv Triggers](https://github.com/soumyacodes007/arkiv-triggers): create rules on Arkiv
+**Rules on Arkiv. Actions on time.**
+
+The website for [OpenTrigger](https://github.com/soumyacodes007/arkiv-triggers): create rules on Arkiv
 ("when this entity expires, Telegram me"), watch workers fire them, and read the signed receipts.
 
 It is a static, client-side app. Every page reads Arkiv straight from the browser and writes through
@@ -25,7 +27,7 @@ No settings are needed. Optional ones are in [.env.example](.env.example).
 
 | Page | What it does |
 |---|---|
-| Overview | Before a wallet: what Triggers is, three templates, live workers. After: stats, the next rules to fire with countdowns, recent receipts, a live feed, a setup checklist |
+| Overview | Before a wallet: what OpenTrigger is, three templates, live workers. After: stats, the next rules to fire with countdowns, recent receipts, a live feed, a setup checklist |
 | Rules | Every rule as a sentence ("When 0xab12… expires (1h early) → Telegram me"), filtered by status, plus drafts kept in this browser |
 | New rule | When / Then / Details cards and a review panel: the rule as a sentence, what's missing, and exactly what will be stored on Arkiv (or the same rule as SDK code). Can create a test entity that expires in 3 minutes |
 | Rule details | The audit trail (created, claimed, fired), each delivery, and the raw entity |
@@ -65,7 +67,7 @@ connection and the session key live only in this browser's storage.
 ## Design
 
 Built on the Gr8r Studio design system (its tokens, components and spacing, used as is), with the pages
-designed for Triggers. React 18 + Vite, Lucide icons, Geist.
+designed for OpenTrigger. React 18 + Vite, Lucide icons, Geist.
 
 ## Licence
 

@@ -1,9 +1,11 @@
 // Formatting: addresses, block heights as times, countdowns, and every rule as one plain sentence.
 import { ACTIONS } from 'arkiv-triggers';
 
-export const EXPLORER = 'https://tiramisu.explorer.arkiv.network';
+export const EXPLORER = 'https://rabdi.explorer.arkiv.network';
+export const NETWORK_NAME = 'Rabdi';
+export const NETWORK_CHAIN_ID = 7794095;
 export const FAUCET = 'https://hub.arkiv.network/faucet';
-export const DOCS = 'https://github.com/soumyacodes007/arkiv-triggers#readme';
+export const DOCS = 'https://arkiv-triggers-docs.vercel.app/docs';
 export const BLOCK_MS = 2000;
 
 export const short = (a, n = 4) => (a ? `${a.slice(0, 2 + n)}…${a.slice(-n)}` : '');

@@ -1,7 +1,6 @@
 // Settings in gr8r's layout: account, appearance, linking your own worker, and the network.
 import { useState } from 'react';
-import { operatorMessage } from 'arkiv-triggers';
-import { DEFAULT_RPC_URL, DEFAULT_WS_URL } from 'arkiv-triggers';
+import { NETWORKS, operatorMessage } from 'arkiv-triggers';
 import { I } from '../ui/icons.jsx';
 import { Addr, Blob, Code, Field, copy, cx, toast } from '../ui/kit.jsx';
 import { disconnect, getState, setPrefs, setUi, useStore } from '../lib/store.js';
@@ -250,15 +249,21 @@ function MyWorkers() {
 
 function Network() {
   const { clock } = useStore();
+  const rabdiRpc = NETWORKS.rabdi.rpcUrls[0];
   return (
     <div className="sblock" style={{ marginTop: 0 }}>
-      {srow('Network', 'Arkiv testnet', <span className="badge accent">Tiramisu · 7738577</span>)}
+      {srow('Network', 'Arkiv testnet', <span className="badge accent">Rabdi · {NETWORKS.rabdi.chainId}</span>)}
       {srow('Current block', 'About 2 seconds per block', <span className="mono">{clock ? fmtNum(headNow(clock)) : '—'}</span>)}
-      {srow('RPC', 'Read straight from the browser on the anonymous quota; no server in between', <span className="mono faint" style={{ fontSize: 12 }}>{DEFAULT_RPC_URL.replace('https://', '')}</span>)}
-      {srow('Live feed', 'One WebSocket for receipts and rules', <span className="mono faint" style={{ fontSize: 12 }}>{DEFAULT_WS_URL.replace('wss://', '')}</span>)}
+      {srow('RPC', 'Read straight from the browser on the anonymous quota; fallback relay on 429', <span className="mono faint" style={{ fontSize: 12 }}>{rabdiRpc.url.replace('https://', '')}</span>)}
+      {srow('Live feed', 'One WebSocket for receipts and workflows', <span className="mono faint" style={{ fontSize: 12 }}>{rabdiRpc.wsUrl.replace('wss://', '')}</span>)}
+      {srow(
+        'GitOps CLI',
+        'Deploy opentrigger.json directly from CI',
+        <Code>{`npx arkiv-triggers validate && npx arkiv-triggers deploy`}</Code>,
+      )}
       {srow(
         'Explorer',
-        'Every rule, claim and receipt is an entity you can inspect',
+        'Every workflow, claim, anchor and receipt is inspectable',
         <a className="btn btn-secondary btn-sm" href={EXPLORER} target="_blank" rel="noreferrer">
           <I n="arrow-up-right" s={13} />
           Open
@@ -272,7 +277,7 @@ export function Settings({ sec }) {
   const title = NAV.flatMap(g => g[1]).find(x => x[0] === sec) || NAV[0][1][0];
   const lead = {
     account: 'The wallet that signs your rules.',
-    appearance: 'How Triggers looks on this device.',
+    appearance: 'How OpenTrigger looks on this device.',
     workers: 'Run your own worker and use it from this dashboard.',
     network: 'Where your rules live.',
   }[title[0]];

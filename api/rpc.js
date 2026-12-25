@@ -2,7 +2,7 @@
 // The dashboard calls Arkiv directly first and only falls back here on a 429. The access key comes from
 // this function's environment (ARKIV_ACCESS_KEY, set in Vercel, never a VITE_ variable), so it never
 // reaches the browser. Only read methods pass, so the key cannot be used to write or for anything else.
-const UPSTREAM = 'https://rpc.tiramisu.db-chain.testnet.arkiv.network';
+const UPSTREAM = 'https://rpc.rabdi.db-chain.testnet.arkiv.network';
 const READS = new Set([
   'arkiv_query',
   'arkiv_getBlockTiming',

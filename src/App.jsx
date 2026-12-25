@@ -6,18 +6,16 @@ import { boot, onLiveReceipt, getState, setUi, useStore } from './lib/store.js';
 import { go, href, useRoute } from './lib/router.js';
 import { resultText } from './ui/rules.jsx';
 import { Overview } from './pages/Overview.jsx';
-import { Rules } from './pages/Rules.jsx';
-import { RuleEditor } from './pages/RuleEditor.jsx';
-import { RuleDetail } from './pages/RuleDetail.jsx';
-import { Activity } from './pages/Activity.jsx';
+import { Workflows } from './pages/Workflows.jsx';
+import { Runs } from './pages/Runs.jsx';
 import { Workers } from './pages/Workers.jsx';
 import { Connections } from './pages/Connections.jsx';
 import { Settings } from './pages/Settings.jsx';
+import { StudioCanvas } from './studio/StudioCanvas.jsx';
 import { ConnectModal } from './modals/Connect.jsx';
 import { TelegramModal } from './modals/Telegram.jsx';
 import { DeleteModal } from './modals/Delete.jsx';
 
-/** gr8r's theme attributes on <html>, from preferences. */
 function useTheme() {
   const prefs = useStore(s => s.prefs);
   useEffect(() => {
@@ -34,14 +32,14 @@ function Page() {
   switch (route.name) {
     case 'overview':
       return <Overview />;
-    case 'rules':
-      return <Rules />;
-    case 'new':
-      return <RuleEditor key={route.seq} />;
-    case 'rule':
-      return <RuleDetail key={route.params.key} k={route.params.key} />;
-    case 'activity':
-      return <Activity />;
+    case 'workflows':
+      return <Workflows />;
+    case 'studio-new':
+      return <StudioCanvas key={`new-${route.seq}`} workflowKey={null} />;
+    case 'studio':
+      return <StudioCanvas key={route.params.key} workflowKey={route.params.key} />;
+    case 'runs':
+      return <Runs />;
     case 'workers':
       return <Workers />;
     case 'connections':
@@ -70,15 +68,19 @@ export function App() {
     boot();
     const off = onLiveReceipt(r => {
       const rule = getState().rules.find(x => x.key.toLowerCase() === r.rule.toLowerCase());
-      toast(`${rule?.name || 'A rule'} fired · ${resultText(r)}`, { kind: r.status === 'failed' ? 'err' : 'ok', action: 'View', onAction: () => go('rules/' + r.rule) });
+      toast(`${rule?.name || 'A workflow'} fired · ${resultText(r)}`, {
+        kind: r.status === 'failed' ? 'err' : 'ok',
+        action: 'View',
+        onAction: () => go('workflows/' + r.rule),
+      });
     });
     const key = e => {
-      const typing = e.target.closest?.('input,textarea,[contenteditable]');
+      const typing = e.target.closest?.('input,textarea,select,[contenteditable]');
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setUi({ palette: !getState().ui.palette });
       } else if (!typing && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'n' && !getState().ui.modal) {
-        go('rules/new');
+        go('workflows/new');
       }
     };
     addEventListener('keydown', key);

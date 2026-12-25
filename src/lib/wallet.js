@@ -1,13 +1,15 @@
 // Wallets. Browser wallets are found with EIP-6963 (every installed extension announces itself), then
-// switched to Tiramisu, adding the network if it is missing. A session wallet is a key kept in this
+// switched to Rabdi, adding the network if it is missing. A session wallet is a key kept in this
 // browser: handy for a demo, funded from the faucet, and never sent anywhere.
 import { createWalletClient } from '@arkiv-network/sdk';
-import { tiramisu } from '@arkiv-network/sdk/chains';
+import { rabdi } from '@arkiv-network/sdk/chains';
 import { custom, http, toHex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { DEFAULT_RPC_URL } from 'arkiv-triggers';
+import { NETWORKS } from 'arkiv-triggers';
 import { EXPLORER } from './format.js';
 
+const RABDI_RPC = NETWORKS.rabdi.rpcUrls[0].url;
+const RABDI_CHAIN = rabdi({ accessKey: '' });
 const SESSION_KEY = 'trg.session-key';
 const LAST_KEY = 'trg.wallet';
 
@@ -36,8 +38,8 @@ export function injectedWallets() {
   return list;
 }
 
-const CHAIN_HEX = toHex(tiramisu.id);
-async function useTiramisu(provider) {
+const CHAIN_HEX = toHex(RABDI_CHAIN.id);
+async function useRabdi(provider) {
   try {
     await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN_HEX }] });
   } catch (e) {
@@ -47,9 +49,9 @@ async function useTiramisu(provider) {
       params: [
         {
           chainId: CHAIN_HEX,
-          chainName: 'Arkiv Tiramisu',
+          chainName: 'Arkiv Rabdi',
           nativeCurrency: { name: 'GLM', symbol: 'GLM', decimals: 18 },
-          rpcUrls: [DEFAULT_RPC_URL],
+          rpcUrls: [RABDI_RPC],
           blockExplorerUrls: [EXPLORER],
         },
       ],
@@ -57,12 +59,12 @@ async function useTiramisu(provider) {
   }
 }
 
-/** Connects a browser wallet: accounts, then Tiramisu. Returns an Arkiv wallet client. */
+/** Connects a browser wallet: accounts, then Rabdi. Returns an Arkiv wallet client. */
 export async function connectInjected(w) {
   const [address] = await w.provider.request({ method: 'eth_requestAccounts' });
   if (!address) throw new Error('The wallet returned no account.');
-  await useTiramisu(w.provider);
-  const client = createWalletClient({ chain: tiramisu, transport: custom(w.provider), account: address });
+  await useRabdi(w.provider);
+  const client = createWalletClient({ chain: RABDI_CHAIN, transport: custom(w.provider), account: address });
   remember({ kind: 'injected', id: w.id });
   return { kind: 'injected', name: w.name, address, client, provider: w.provider };
 }
@@ -87,7 +89,7 @@ export function connectSession() {
     key = generatePrivateKey();
   }
   const account = privateKeyToAccount(key);
-  const client = createWalletClient({ chain: tiramisu, transport: http(DEFAULT_RPC_URL), account });
+  const client = createWalletClient({ chain: RABDI_CHAIN, transport: http(RABDI_RPC), account });
   remember({ kind: 'session' });
   return { kind: 'session', name: 'Session wallet', address: account.address, client };
 }

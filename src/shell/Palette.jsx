@@ -11,7 +11,7 @@ import { ROUTES } from './Shell.jsx';
 const HEX64 = /^0x[0-9a-fA-F]{64}$/;
 
 export function Palette() {
-  const { rules, wallet } = useStore();
+  const { rules, workflows, wallet } = useStore();
   const [q, setQ] = useState('');
   const [hl, setHl] = useState(0);
   const input = useRef(null);
@@ -25,14 +25,14 @@ export function Palette() {
     if (HEX64.test(t))
       out.push({
         name: 'Entity',
-        items: [{ icon: 'zap', name: `New rule when ${short(t)} expires`, run: () => (sessionStorage.setItem('trg.prefill', t), go('rules/new')) }],
+        items: [{ icon: 'zap', name: `New workflow when ${short(t)} expires`, run: () => (sessionStorage.setItem('trg.prefill', t), go('workflows/new')) }],
       });
     out.push({
       name: 'Actions',
       items: [
-        { icon: 'plus', name: 'New rule', kbd: 'N', run: () => go('rules/new') },
+        { icon: 'plus', name: 'New workflow', kbd: 'N', run: () => go('workflows/new') },
         !wallet && { icon: 'wallet', name: 'Connect wallet', run: () => setUi({ modal: { type: 'connect' } }) },
-        { icon: 'send', name: 'Connect Telegram', run: () => go('connections') },
+        { icon: 'link', name: 'Manage Connections', run: () => go('connections') },
         { icon: 'book-open', name: 'Open the docs', run: () => window.open(DOCS, '_blank') },
       ].filter(Boolean).filter(x => m(x.name)),
     });
@@ -42,8 +42,10 @@ export function Palette() {
         .map(([k, [n, icon]]) => ({ icon, name: n, run: () => go(k === 'overview' ? '' : k) }))
         .filter(x => m(x.name)),
     });
-    const rs = rules.filter(r => m(r.name || '') || m(r.key) || m(ruleSentence(r))).slice(0, 8);
-    if (rs.length) out.push({ name: 'Rules', items: rs.map(r => ({ icon: 'zap', name: r.name || 'Untitled rule', sub: ruleSentence(r), run: () => go('rules/' + r.key) })) });
+    const wfs = workflows.filter(w => m(w.name || '') || m(w.slug || '') || m(w.key)).slice(0, 6);
+    if (wfs.length) out.push({ name: 'Workflows', items: wfs.map(w => ({ icon: 'zap', name: w.name || w.slug, sub: w.trigger?.kind || 'workflow', run: () => go('workflows/' + w.key) })) });
+    const rs = rules.filter(r => m(r.name || '') || m(r.key) || m(ruleSentence(r))).slice(0, 6);
+    if (rs.length) out.push({ name: 'Legacy Rules', items: rs.map(r => ({ icon: 'zap', name: r.name || 'Untitled rule', sub: ruleSentence(r), run: () => go('workflows/' + r.key) })) });
     out.push({
       name: 'Theme',
       items: [
@@ -55,7 +57,7 @@ export function Palette() {
         .filter(x => m(x.name)),
     });
     return out.filter(g => g.items.length);
-  }, [q, rules, wallet]);
+  }, [q, rules, workflows, wallet]);
   const flat = groups.flatMap(g => g.items);
   const run = it => {
     close();
@@ -124,7 +126,7 @@ export function Palette() {
             <kbd>↵</kbd>select
           </span>
           <span className="sp" style={{ flex: 1 }} />
-          <span className="faint">Arkiv Triggers</span>
+          <span className="faint">OpenTrigger</span>
         </div>
       </div>
     </>,

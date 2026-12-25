@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
       proxy: key
         ? {
             '/arkiv-rpc': {
-              target: 'https://rpc.tiramisu.db-chain.testnet.arkiv.network',
+              target: 'https://rpc.rabdi.db-chain.testnet.arkiv.network',
               changeOrigin: true,
               rewrite: () => '/',
               headers: { 'X-API-KEY': key },

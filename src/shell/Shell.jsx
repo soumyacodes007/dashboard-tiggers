@@ -1,132 +1,146 @@
-// The gr8r shell: sidebar, top bar and the mobile bottom bar, with Triggers' navigation.
+// OpenTrigger v2 Shell: clean 6-item sidebar (expanded on list pages, auto-collapsed 52px icon rail
+// on Studio Canvas routes with zero double headers — matching stitch-canvas-v3.png).
 import { formatEther } from 'viem';
 import { I } from '../ui/icons.jsx';
-import { Blob, Menu, MenuItem, copy, cx, useNow } from '../ui/kit.jsx';
+import { Blob, Menu, MenuItem, copy, cx } from '../ui/kit.jsx';
 import { disconnect, setUi, useStore } from '../lib/store.js';
 import { go, href, useRoute } from '../lib/router.js';
-import { DOCS, FAUCET, addrUrl, blockTime, ruleState, short, span } from '../lib/format.js';
+import { DOCS, FAUCET, NETWORK_CHAIN_ID, NETWORK_NAME, addrUrl, short } from '../lib/format.js';
 
 export const ROUTES = {
   overview: ['Overview', 'layout-dashboard'],
-  rules: ['Rules', 'zap'],
-  activity: ['Activity', 'activity'],
-  workers: ['Workers', 'server'],
-  connections: ['Connections', 'plug'],
+  workflows: ['Workflows', 'zap'],
+  runs: ['Runs & DLQ', 'activity'],
+  workers: ['Workers', 'clock'],
+  connections: ['Connections', 'link'],
   settings: ['Settings', 'settings'],
 };
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
 
+export const glm = b => (b == null ? '—' : Number(formatEther(b)).toLocaleString('en-US', { maximumFractionDigits: 3 }));
+
 function SItem({ to, label, icon, ct, dot, on, collapsed }) {
   return (
-    <a className={cx('sitem', on && 'on')} href={href(to)} aria-current={on ? 'page' : undefined} data-tip={collapsed ? label : undefined} data-tip-pos="right" onClick={() => setUi({ mnav: false })}>
+    <a
+      className={cx('sitem', on && 'on')}
+      href={href(to)}
+      aria-current={on ? 'page' : undefined}
+      aria-label={collapsed ? label : undefined}
+      title={collapsed ? label : undefined}
+      data-tip={collapsed ? label : undefined}
+      data-tip-pos="right"
+      onClick={() => setUi({ mnav: false })}
+    >
       <I n={icon} s={16} />
-      <span className="trunc">{label}</span>
-      {ct ? <span className={cx('ct', dot && 'dotc')}>{ct}</span> : null}
+      {!collapsed && <span className="trunc">{label}</span>}
+      {!collapsed && ct ? <span className={cx('ct', dot && 'dotc')}>{ct}</span> : null}
     </a>
   );
 }
 
-export const glm = b => (b == null ? '—' : Number(formatEther(b)).toLocaleString('en-US', { maximumFractionDigits: 3 }));
-
-function Sidebar() {
+function Sidebar({ isCanvas }) {
   const route = useRoute();
-  const { wallet, rules, workers, clock, unseen, balance, ui } = useStore();
-  useNow(1000);
-  const active = rules.filter(r => ruleState(r, clock) === 'active');
-  const next = [...active].sort((a, b) => (a.deadline < b.deadline ? -1 : 1)).slice(0, 5);
+  const { wallet, workflows, monitors, rules, workers, unseen, balance, ui } = useStore();
+  const collapsed = isCanvas || ui.collapsed;
+  const totalCount = workflows.length + monitors.length + rules.length;
   const online = workers.filter(w => w.online).length;
   const r = route.name;
+  const wfActive = r === 'workflows' || r === 'studio' || r === 'studio-new';
+
   return (
-    <nav className="side" aria-label="Main">
+    <nav className={cx('side', isCanvas && 'rail')} aria-label="Main">
       <div className="side-top">
-        <div className="row" style={{ gap: 2 }}>
-          <Menu
-            width={240}
-            trigger={p => (
-              <button className="ws grow" {...p} aria-label="Arkiv Triggers menu">
-                <span className="ws-logo trg" style={{ width: 22, height: 22 }}>
-                  <I n="zap" s={13} />
-                </span>
-                <span className="ws-name trunc">Arkiv Triggers</span>
-                <span className="chev-d faint">
-                  <I n="chevrons-up-down" s={13} />
-                </span>
-              </button>
-            )}
+        {collapsed ? (
+          <a
+            href={href('')}
+            className="rail-logo"
+            aria-label="OpenTrigger home"
+            title="OpenTrigger"
           >
-            <div className="mh">Arkiv Triggers</div>
-            <MenuItem icon="book-open" href={DOCS}>
-              Documentation
-            </MenuItem>
-            <MenuItem icon="github" href="https://github.com/soumyacodes007/arkiv-triggers">
-              Source on GitHub
-            </MenuItem>
-            <MenuItem icon="box" href="https://www.npmjs.com/package/arkiv-triggers">
-              npm package
-            </MenuItem>
-            <div className="msep" />
-            <MenuItem icon="globe" href="https://arkiv.network">
-              About Arkiv
-            </MenuItem>
-          </Menu>
-          {!ui.collapsed && (
-            <button className="ibtn ibtn-sm hide-m" onClick={() => setUi({ collapsed: true })} data-tip="Collapse sidebar" aria-label="Collapse sidebar">
+            <I n="zap" s={14} />
+          </a>
+        ) : (
+          <div className="row" style={{ gap: 2 }}>
+            <Menu
+              width={240}
+              trigger={p => (
+                <button className="ws grow" {...p} aria-label="OpenTrigger menu">
+                  <span className="rail-logo sm">
+                    <I n="zap" s={12} />
+                  </span>
+                  <span className="ws-name trunc">OpenTrigger</span>
+                  <span className="chev-d faint">
+                    <I n="chevrons-up-down" s={13} />
+                  </span>
+                </button>
+              )}
+            >
+              <div className="mh">OpenTrigger v2</div>
+              <MenuItem icon="book-open" href={DOCS}>
+                Documentation
+              </MenuItem>
+              <MenuItem icon="github" href="https://github.com/soumyacodes007/arkiv-triggers">
+                Source on GitHub
+              </MenuItem>
+              <MenuItem icon="box" href="https://www.npmjs.com/package/arkiv-triggers">
+                npm package
+              </MenuItem>
+              <div className="msep" />
+              <MenuItem icon="globe" href="https://arkiv.network">
+                About Arkiv
+              </MenuItem>
+            </Menu>
+            <button
+              className="ibtn ibtn-sm hide-m"
+              onClick={() => setUi({ collapsed: true })}
+              data-tip="Collapse sidebar"
+              aria-label="Collapse sidebar"
+            >
               <I n="panel-left" s={15} />
             </button>
-          )}
-        </div>
-      </div>
-      <div className="side-scroll">
-        {ui.collapsed && (
-          <button className="sitem" onClick={() => setUi({ collapsed: false })} data-tip="Expand sidebar" data-tip-pos="right" aria-label="Expand sidebar">
-            <I n="panel-left" s={16} />
-          </button>
-        )}
-        <SItem to="" label="Overview" icon="layout-dashboard" on={r === 'overview'} collapsed={ui.collapsed} />
-        <SItem to="rules" label="Rules" icon="zap" on={r === 'rules' || r === 'rule' || r === 'new'} ct={wallet && active.length} collapsed={ui.collapsed} />
-        <SItem to="activity" label="Activity" icon="activity" on={r === 'activity'} ct={unseen || ''} dot collapsed={ui.collapsed} />
-        <SItem to="workers" label="Workers" icon="server" on={r === 'workers'} ct={online || ''} collapsed={ui.collapsed} />
-        <SItem to="connections" label="Connections" icon="plug" on={r === 'connections'} collapsed={ui.collapsed} />
-        {wallet && (
-          <div className="sgroup">
-            <div className="sgroup-h">
-              <span>Next to fire</span>
-              <span className="sp" />
-              <a className="ibtn ibtn-xs" href={href('rules/new')} data-tip="New rule" aria-label="New rule">
-                <I n="plus" s={14} />
-              </a>
-            </div>
-            {next.length ? (
-              next.map(x => {
-                const d = blockTime(x.deadline, clock);
-                return (
-                  <a key={x.key} className={cx('sitem', route.params.key === x.key && 'on')} href={href('rules/' + x.key)} data-tip={ui.collapsed ? x.name || 'Rule' : undefined} data-tip-pos="right">
-                    <span className="pico" style={{ '--c': 'var(--accent)' }}>
-                      <I n="timer" s={12} />
-                    </span>
-                    <span className="trunc">{x.name || 'Untitled rule'}</span>
-                    <span className="ct cd">{d ? span(d - Date.now()) : ''}</span>
-                  </a>
-                );
-              })
-            ) : (
-              <div className="faint" style={{ fontSize: 12, padding: '4px 10px 2px' }}>
-                Nothing scheduled
-              </div>
-            )}
           </div>
         )}
       </div>
+
+      <div className="side-scroll">
+        {!isCanvas && ui.collapsed && (
+          <button
+            className="sitem"
+            onClick={() => setUi({ collapsed: false })}
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+          >
+            <I n="panel-left" s={16} />
+          </button>
+        )}
+        <SItem to="" label="Overview" icon="layout-dashboard" on={r === 'overview'} collapsed={collapsed} />
+        <SItem to="workflows" label="Workflows" icon="zap" on={wfActive} ct={wallet && totalCount ? totalCount : ''} collapsed={collapsed} />
+        <SItem to="runs" label="Runs & DLQ" icon="activity" on={r === 'runs'} ct={unseen || ''} dot collapsed={collapsed} />
+        <SItem to="workers" label="Workers" icon="clock" on={r === 'workers'} ct={online || ''} collapsed={collapsed} />
+        <SItem to="connections" label="Connections" icon="link" on={r === 'connections'} collapsed={collapsed} />
+      </div>
+
       <div className="side-bot">
-        <a className="sitem" href={DOCS} target="_blank" rel="noreferrer" data-tip={ui.collapsed ? 'Docs' : undefined} data-tip-pos="right">
-          <I n="book-open" s={16} />
-          <span>Docs</span>
-          <span className="ct">
-            <I n="arrow-up-right" s={12} />
-          </span>
-        </a>
-        <SItem to="settings" label="Settings" icon="settings" on={r === 'settings'} collapsed={ui.collapsed} />
-        {wallet ? (
+        {!collapsed && (
+          <a className="sitem" href={DOCS} target="_blank" rel="noreferrer">
+            <I n="book-open" s={16} />
+            <span>Docs</span>
+            <span className="ct">
+              <I n="arrow-up-right" s={12} />
+            </span>
+          </a>
+        )}
+        <SItem to="settings" label="Settings" icon="settings" on={r === 'settings'} collapsed={collapsed} />
+        {collapsed ? (
+          <button
+            className="rail-wallet"
+            onClick={() => (wallet ? go('settings/account') : setUi({ modal: { type: 'connect' } }))}
+            aria-label={wallet ? `Wallet ${short(wallet.address)}` : 'Connect wallet'}
+            title={wallet ? `${short(wallet.address)} · ${glm(balance)} GLM` : 'Connect wallet'}
+          >
+            0x
+          </button>
+        ) : wallet ? (
           <a className="sitem" href={href('settings/account')} style={{ height: 36 }}>
             <Blob a={wallet.address} size={20} />
             <span className="trunc mono" style={{ color: 'var(--text)', fontSize: 12 }}>
@@ -145,16 +159,10 @@ function Sidebar() {
   );
 }
 
-function crumbs(route, rules) {
-  const c = [];
+function crumbs(route) {
   const n = route.name;
-  if (n === 'new' || n === 'rule') {
-    c.push(['Rules', 'rules']);
-    c.push([n === 'new' ? 'New rule' : rules.find(r => r.key === route.params.key)?.name || 'Rule']);
-  } else if (n === 'settings') {
-    c.push(['Settings', 'settings']);
-  } else c.push([ROUTES[n]?.[0] || 'Not found']);
-  return c;
+  if (n === 'settings') return [['Settings', 'settings']];
+  return [[ROUTES[n]?.[0] || 'Not found']];
 }
 
 function LiveInd() {
@@ -177,8 +185,8 @@ function LiveInd() {
 
 function Topbar() {
   const route = useRoute();
-  const { wallet, rules, balance } = useStore();
-  const cs = crumbs(route, rules);
+  const { wallet, balance } = useStore();
+  const cs = crumbs(route);
   return (
     <header className="topbar">
       <button className="ibtn mnav-btn" onClick={() => setUi({ mnav: true })} aria-label="Open navigation">
@@ -204,18 +212,18 @@ function Topbar() {
       </nav>
       <span className="sp" />
       <LiveInd />
-      <span className="pill-ind hide-m" style={{ '--c': 'var(--accent)' }} data-tip="Arkiv testnet, chain 7738577">
+      <span className="pill-ind hide-m" style={{ '--c': 'var(--green)' }} data-tip={`Arkiv ${NETWORK_NAME} testnet, chain ${NETWORK_CHAIN_ID}`}>
         <i />
-        Tiramisu
+        {NETWORK_NAME}
       </span>
       <button className="topsearch" onClick={() => setUi({ palette: true })} aria-label="Search and commands">
         <I n="search" s={14} />
         <span className="lbltxt">Search or jump to…</span>
         <span className="kbd">{MOD}K</span>
       </button>
-      <button className="btn btn-primary btn-sm" onClick={() => go('rules/new')}>
+      <button className="btn btn-primary btn-sm" onClick={() => go('workflows/new')}>
         <I n="plus" s={14} />
-        <span className="hide-m">New rule</span>
+        <span className="hide-m">New workflow</span>
       </button>
       {wallet ? (
         <Menu
@@ -273,9 +281,9 @@ function BottomNav() {
   return (
     <nav className="bottomnav" aria-label="Primary">
       {b('', 'overview', 'Overview', 'layout-dashboard')}
-      {b('rules', 'rules', 'Rules', 'zap')}
-      {b('activity', 'activity', 'Activity', 'activity')}
-      {b('workers', 'workers', 'Workers', 'server')}
+      {b('workflows', 'workflows', 'Workflows', 'zap')}
+      {b('runs', 'runs', 'Runs', 'activity')}
+      {b('connections', 'connections', 'Links', 'link')}
       <button onClick={() => setUi({ mnav: true })}>
         <I n="ellipsis" s={19} />
         <span>More</span>
@@ -285,15 +293,19 @@ function BottomNav() {
 }
 
 export function Shell({ children }) {
+  const route = useRoute();
   const ui = useStore(s => s.ui);
   const limited = useStore(s => s.limited);
+  const isCanvas = route.name === 'studio' || route.name === 'studio-new';
+  const collapsed = isCanvas || ui.collapsed;
+
   return (
-    <div className={cx('shell', ui.collapsed && 'collapsed', ui.mnav && 'mnav')}>
-      <Sidebar />
+    <div className={cx('shell', collapsed && 'collapsed', isCanvas && 'studio-mode', ui.mnav && 'mnav')}>
+      <Sidebar isCanvas={isCanvas} />
       {ui.mnav && <div className="side-scrim" onClick={() => setUi({ mnav: false })} />}
       <main className="main" id="main">
-        <Topbar />
-        {limited && (
+        {!isCanvas && <Topbar />}
+        {limited && !isCanvas && (
           <div className="offline-bar" role="status">
             <I n="wifi-off" s={15} />
             <span>
@@ -301,11 +313,11 @@ export function Shell({ children }) {
             </span>
           </div>
         )}
-        <div className="content" id="main-content" tabIndex={-1}>
+        <div className={cx('content', isCanvas && 'content-studio')} id="main-content" tabIndex={-1}>
           {children}
         </div>
       </main>
-      <BottomNav />
+      {!isCanvas && <BottomNav />}
     </div>
   );
 }

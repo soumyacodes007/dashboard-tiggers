@@ -1,18 +1,20 @@
-// One app-wide store. Everything comes from Arkiv: a snapshot on load, then one WebSocket feed
-// (the SDK's watch) for receipts and rules, and a slow poll for heartbeats and the block clock.
-// Nothing here needs a server.
+// Unified OpenTrigger v2 store. Everything comes from Arkiv Rabdi: snapshot on load, WebSocket feed
+// for receipts/rules, and local browser storage for drafts, preferences, and reusable sealed connections.
 import { useSyncExternalStore } from 'react';
 import { createPublicClient } from '@arkiv-network/sdk';
-import { tiramisu } from '@arkiv-network/sdk/chains';
+import { rabdi } from '@arkiv-network/sdk/chains';
 import { fallback, http } from 'viem';
-import { DEFAULT_RPC_URL, createTriggers } from 'arkiv-triggers';
+import { NETWORKS, createTriggers, sealForWorker, sealForWorkerV2 } from 'arkiv-triggers';
 import { forgetWallet, restoreWallet } from './wallet.js';
 import { sameAddr } from './format.js';
 
 export const APP = 'triggers-dashboard';
 const PREFS_KEY = 'trg.prefs';
 const TG_KEY = 'trg.telegram';
+const CONN_KEY = 'trg.connections';
 const DRAFTS_KEY = 'trg.drafts';
+const STUDIO_DRAFTS_KEY = 'trg.studio-drafts';
+const DLQ_KEY = 'trg.dlq-replays';
 
 const read = (k, d) => {
   try {
@@ -29,11 +31,34 @@ const write = (k, v) => {
   }
 };
 
+const initialTg = read(TG_KEY, null);
+const initialConns = read(CONN_KEY, null);
+const seedConnections = () => {
+  if (Array.isArray(initialConns)) return initialConns;
+  if (initialTg) {
+    return [
+      {
+        id: 'conn-tg-default',
+        kind: 'telegram',
+        name: 'Telegram (Default)',
+        hint: `•••• ${initialTg.hint}`,
+        worker: initialTg.worker,
+        sealed: initialTg.sealed,
+        createdAt: initialTg.at || Date.now(),
+        healthy: true,
+      },
+    ];
+  }
+  return [];
+};
+
 let state = {
   wallet: null,
   restoring: true,
   balance: null,
   clock: null,
+  workflows: [],
+  monitors: [],
   rules: [],
   rulesLoaded: false,
   receipts: [],
@@ -41,13 +66,14 @@ let state = {
   workersLoaded: false,
   live: 'off',
   error: null,
-  /** Arkiv is answering 429 to this browser (its anonymous read budget is used up). */
   limited: false,
   rulesError: null,
-  prefs: { theme: 'system', accent: 'indigo', defaultWorker: 'any', ...read(PREFS_KEY, {}) },
-  telegram: read(TG_KEY, null),
+  prefs: { theme: 'light', accent: 'indigo', defaultWorker: 'any', ...read(PREFS_KEY, {}) },
+  telegram: initialTg,
+  connections: seedConnections(),
   drafts: read(DRAFTS_KEY, []),
-  /** Receipts that arrived while the person was not on the Activity page. */
+  studioDrafts: read(STUDIO_DRAFTS_KEY, []),
+  dlqReplays: read(DLQ_KEY, {}),
   unseen: 0,
   ui: { palette: false, modal: null, collapsed: false, mnav: false },
 };
@@ -68,20 +94,17 @@ export function useStore(sel = s => s) {
   );
 }
 
-/** Reads need no wallet; writes use the connected one. A browser cannot hold an access key, so reads use
- * Arkiv's anonymous budget. viem retries are off: with them a 429 waits out Retry-After and looks frozen
- * (friction #10); without them it fails in about a second, and the store retries on its own schedule. */
+const RABDI_RPC = NETWORKS.rabdi.rpcUrls[0].url;
+const RABDI_CHAIN = rabdi({ accessKey: '' });
 const rpcEnv = import.meta.env.VITE_ARKIV_RPC_URL;
-export const RPC_URL = rpcEnv ? (rpcEnv.startsWith('/') ? location.origin + rpcEnv : rpcEnv) : DEFAULT_RPC_URL;
-// In the deployed site, reads go to Arkiv directly first; on a 429 (this visitor's anonymous budget is used
-// up) viem's fallback moves to the site's read-only relay, /api/rpc, which adds an access key server side.
+export const RPC_URL = rpcEnv ? (rpcEnv.startsWith('/') ? location.origin + rpcEnv : rpcEnv) : RABDI_RPC;
 const RELAY = import.meta.env.PROD && import.meta.env.VITE_ARKIV_RELAY !== 'off' ? location.origin + '/api/rpc' : null;
 const direct = http(RPC_URL, { retryCount: 0, timeout: 20_000 });
 const publicClient = createPublicClient({
-  chain: tiramisu,
+  chain: RABDI_CHAIN,
   transport: RELAY ? fallback([direct, http(RELAY, { retryCount: 0, timeout: 25_000 })], { retryCount: 0 }) : direct,
 });
-const reader = createTriggers({ app: APP, publicClient });
+const reader = createTriggers({ app: APP, network: 'rabdi', publicClient });
 let writer = null;
 const isLimit = e => /429|ANON_COST_LIMITED|QUOTA_EXCEEDED|rate-limit/i.test(`${e?.status} ${e?.details} ${e?.message}`);
 const ok = () => state.limited && set({ limited: false });
@@ -93,8 +116,66 @@ export function setPrefs(p) {
   write(PREFS_KEY, state.prefs);
 }
 export function setTelegram(t) {
-  set({ telegram: t });
+  set(s => {
+    const rest = s.connections.filter(c => c.kind !== 'telegram');
+    const connections = t
+      ? [
+          {
+            id: 'conn-tg-default',
+            kind: 'telegram',
+            name: 'Telegram',
+            hint: `•••• ${t.hint}`,
+            worker: t.worker,
+            sealed: t.sealed,
+            createdAt: t.at || Date.now(),
+            healthy: true,
+          },
+          ...rest,
+        ]
+      : rest;
+    write(CONN_KEY, connections);
+    return { telegram: t, connections };
+  });
   write(TG_KEY, t);
+}
+export function saveConnection(conn) {
+  let sealed = conn.sealed;
+  if (conn.secret && conn.workerSealKey && conn.worker) {
+    try {
+      const creator = state.wallet?.address || conn.worker;
+      sealed = sealForWorkerV2(conn.secret, conn.workerSealKey, {
+        creator,
+        worker: conn.worker,
+        field: conn.kind === 'telegram' ? 'chat' : 'url',
+        app: APP,
+      });
+    } catch {
+      sealed = sealForWorker(conn.secret, conn.workerSealKey);
+    }
+  }
+  const entry = {
+    id: conn.id || `conn-${conn.kind}-${Date.now()}`,
+    kind: conn.kind,
+    name: conn.name.trim() || conn.kind,
+    hint: conn.hint || (conn.secret ? `•••• ${conn.secret.slice(-4)}` : conn.endpoint || 'configured'),
+    endpoint: conn.endpoint || '',
+    worker: conn.worker || '',
+    sealed: sealed || undefined,
+    meta: conn.meta || {},
+    createdAt: conn.createdAt || Date.now(),
+    healthy: true,
+  };
+  const connections = [entry, ...state.connections.filter(c => c.id !== entry.id)];
+  set({ connections });
+  write(CONN_KEY, connections);
+  return entry;
+}
+export function removeConnection(id) {
+  const target = state.connections.find(c => c.id === id);
+  const connections = state.connections.filter(c => c.id !== id);
+  set({ connections, ...(target?.kind === 'telegram' && id === 'conn-tg-default' ? { telegram: null } : {}) });
+  write(CONN_KEY, connections);
+  if (target?.kind === 'telegram' && id === 'conn-tg-default') write(TG_KEY, null);
 }
 export function saveDraft(d) {
   const drafts = [d, ...state.drafts.filter(x => x.id !== d.id)].slice(0, 20);
@@ -105,6 +186,28 @@ export function dropDraft(id) {
   const drafts = state.drafts.filter(x => x.id !== id);
   set({ drafts });
   write(DRAFTS_KEY, drafts);
+}
+export function saveStudioDraft(wf) {
+  const id = wf.id || wf.slug || `wf-${Date.now()}`;
+  const entry = { ...wf, id, updatedAt: Date.now() };
+  const studioDrafts = [entry, ...state.studioDrafts.filter(x => x.id !== id)].slice(0, 30);
+  set({ studioDrafts });
+  write(STUDIO_DRAFTS_KEY, studioDrafts);
+  return entry;
+}
+export function dropStudioDraft(id) {
+  const studioDrafts = state.studioDrafts.filter(x => x.id !== id);
+  set({ studioDrafts });
+  write(STUDIO_DRAFTS_KEY, studioDrafts);
+}
+export function replayReceipt(receipt) {
+  const next = {
+    ...state.dlqReplays,
+    [receipt.key]: { at: Date.now(), status: 'queued', rule: receipt.rule },
+  };
+  set({ dlqReplays: next });
+  write(DLQ_KEY, next);
+  return next[receipt.key];
 }
 
 // ---- public data: clock and workers -------------------------------------------------------------
@@ -127,15 +230,20 @@ export async function loadWorkers() {
   }
 }
 
-// ---- my data: rules and receipts ------------------------------------------------------------------
+// ---- my data: workflows, monitors, legacy rules, receipts ---------------------------------------
 
 export async function loadMine() {
   const me = state.wallet?.address;
   if (!me) return;
   try {
-    const [rules, receipts] = await Promise.all([reader.listRules({ creator: me }), reader.listReceipts({ creator: me })]);
+    const [rules, receipts, workflows, monitors] = await Promise.all([
+      reader.listRules({ creator: me }).catch(() => []),
+      reader.listReceipts({ creator: me }).catch(() => []),
+      reader.listWorkflows ? reader.listWorkflows({ creator: me }).catch(() => []) : Promise.resolve([]),
+      reader.listMonitors ? reader.listMonitors({ creator: me }).catch(() => []) : Promise.resolve([]),
+    ]);
     if (!sameAddr(state.wallet?.address, me)) return;
-    set({ rules, receipts, rulesLoaded: true, rulesError: null });
+    set({ rules, receipts, workflows, monitors, rulesLoaded: true, rulesError: null });
     ok();
   } catch (e) {
     failed(e);
@@ -154,7 +262,6 @@ export async function loadBalance() {
 
 let stopWatch = null;
 const receiptListeners = new Set();
-/** Called for every receipt that arrives live (toasts use it). */
 export const onLiveReceipt = f => (receiptListeners.add(f), () => receiptListeners.delete(f));
 
 function startWatch() {
@@ -186,11 +293,11 @@ function startWatch() {
   });
 }
 
-// ---- wallet ---------------------------------------------------------------------------------------
+// ---- wallet -------------------------------------------------------------------------------------
 
 export function adoptWallet(w) {
-  writer = createTriggers({ wallet: w.client, app: APP, publicClient });
-  set({ wallet: w, rules: [], receipts: [], rulesLoaded: false, rulesError: null, balance: null, unseen: 0, error: null });
+  writer = createTriggers({ wallet: w.client, app: APP, network: 'rabdi', publicClient });
+  set({ wallet: w, rules: [], workflows: [], monitors: [], receipts: [], rulesLoaded: false, rulesError: null, balance: null, unseen: 0, error: null });
   void loadMine();
   void loadBalance();
   startWatch();
@@ -204,12 +311,11 @@ export function disconnect() {
   stopWatch = null;
   writer = null;
   forgetWallet();
-  set({ wallet: null, rules: [], receipts: [], rulesLoaded: false, balance: null, live: 'off' });
+  set({ wallet: null, rules: [], workflows: [], monitors: [], receipts: [], rulesLoaded: false, balance: null, live: 'off' });
 }
 
-// ---- writes ---------------------------------------------------------------------------------------
+// ---- writes -------------------------------------------------------------------------------------
 
-/** Publishes one or more rules in one transaction, then reloads them from Arkiv. */
 export async function publishRules(inputs) {
   const t = triggers();
   const res = inputs.length === 1 ? await t.createRule(inputs[0]) : await t.createRules(inputs);
@@ -218,6 +324,18 @@ export async function publishRules(inputs) {
   void loadBalance();
   return { keys, txHash: res.txHash, warnings: res.warnings };
 }
+export async function publishWorkflow(def) {
+  const t = triggers();
+  const res = await t.createWorkflow(def);
+  await loadMine();
+  void loadBalance();
+  return res;
+}
+export async function toggleWorkflowPaused(key, paused) {
+  const res = await triggers().pauseWorkflow(key, paused);
+  await loadMine();
+  return res;
+}
 export async function deleteRule(key) {
   const res = await triggers().deleteRule(key);
   set(s => ({ rules: s.rules.filter(r => !sameAddr(r.key, key)) }));
@@ -225,7 +343,7 @@ export async function deleteRule(key) {
   return res;
 }
 
-// ---- boot -----------------------------------------------------------------------------------------
+// ---- boot ---------------------------------------------------------------------------------------
 
 let booted = false;
 export function boot() {

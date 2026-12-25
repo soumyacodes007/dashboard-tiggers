@@ -277,7 +277,7 @@ await triggers.createRule(${toJson(
     setMakingTarget(true);
     try {
       const res = await wallet.client.createEntity({
-        payload: new TextEncoder().encode('A test entity made by the Arkiv Triggers dashboard'),
+        payload: new TextEncoder().encode('A test entity made by the OpenTrigger dashboard'),
         contentType: 'text/plain',
         attributes: { type: str('trg.demo'), app: str('triggers-dashboard') },
         expires: ExpirationTime.fromSeconds(Math.round(minutes * 60)),
@@ -560,7 +560,7 @@ await triggers.createRule(${toJson(
             {form.action === 'telegram' && (
               <div className="tg-prev" aria-label="Message preview">
                 <div className="tg-bubble">
-                  <div className="who">Arkiv Triggers</div>
+                  <div className="who">OpenTrigger</div>
                   {preview || <span className="faint">Your message</span>}
                   <time>{deadlineDate ? deadlineDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '5:00 PM'}</time>
                 </div>

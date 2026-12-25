@@ -1,4 +1,4 @@
-// Overview: before a wallet, what Triggers is and three ways to start; after, what's next and what fired.
+// Overview: before a wallet, what OpenTrigger is and three ways to start; after, what's next and what fired.
 import { TEMPLATES } from 'arkiv-triggers';
 import { I } from '../ui/icons.jsx';
 import { Addr, Empty, Panel, StateIcon, Stat, cx, useNow } from '../ui/kit.jsx';
@@ -14,8 +14,9 @@ const TPL_TEXT = {
   'keep-alive': ['1 day before it expires', 'Extend it 30 days'],
 };
 export function pickTemplate(id) {
-  sessionStorage.setItem('trg.template', id);
-  go('rules/new');
+  const map = { 'expiry-telegram': 'simple-expiry-alert', 'time-webhook': 'escrow-settlement-saga', 'keep-alive': 'keepalive-batch' };
+  sessionStorage.setItem('trg.template', map[id] || id || 'escrow-settlement-saga');
+  go('workflows/new');
 }
 
 function Templates() {
@@ -89,18 +90,22 @@ function Landing() {
       <div className="hero">
         <span className="pill-ind live" style={{ '--c': online.length ? 'var(--green)' : 'var(--text-4)' }}>
           <i />
-          {online.length ? `${online.length} worker${online.length > 1 ? 's' : ''} online on Tiramisu` : 'Arkiv Tiramisu testnet'}
+          {online.length ? `${online.length} worker${online.length > 1 ? 's' : ''} online on Rabdi` : 'Arkiv Rabdi testnet'}
         </span>
-        <h1>Do something when data on Arkiv changes.</h1>
-        <p>Arkiv sends no event when an entity expires. Write a rule, and an open network of workers fires it at the right block and leaves a signed receipt anyone can check.</p>
+        <h1>Workflows on Arkiv. Actions on time.</h1>
+        <p>OpenTrigger gives Web3 teams durable multi-step sagas, expiry keep-alives, waitpoints, and anomaly monitors backed by Arkiv Rabdi with verifiable receipts.</p>
         <div className="acts">
-          <button className="btn btn-primary btn-lg" onClick={() => setUi({ modal: { type: 'connect' } })}>
+          <button className="btn btn-primary btn-lg" onClick={() => go('workflows/new')}>
+            <I n="zap" s={15} />
+            Open Studio Canvas
+          </button>
+          <button className="btn btn-secondary btn-lg" onClick={() => setUi({ modal: { type: 'connect' } })}>
             <I n="wallet" s={15} />
             Connect wallet
           </button>
           <a className="btn btn-secondary btn-lg" href={DOCS} target="_blank" rel="noreferrer">
             <I n="book-open" s={15} />
-            Read the docs
+            Docs
           </a>
         </div>
       </div>
@@ -328,7 +333,6 @@ function Dashboard() {
 }
 
 export function Overview() {
-  const { wallet, restoring } = useStore();
-  if (restoring) return <div className="page" />;
+  const { wallet } = useStore();
   return wallet ? <Dashboard /> : <Landing />;
 }
